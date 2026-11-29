@@ -158,6 +158,27 @@ def test_parse_quota_maps_every_field_and_drops_min_percent() -> None:
     # contract test above only asserts the fields QuotaInfo DOES have still round-trip.
 
 
+def test_parse_quota_carries_planned_hours_separately_from_the_studied_hours() -> None:
+    # 14h studied + 3h planned: hours stays the studied figure (progress), planned is its own
+    # field and "missing" is the distance to the minimum (25 - 14), never 25 - 17.
+    quota = _parse_quota(
+        make_raw_quota(
+            hours=14.0,
+            planned_hours=3.0,
+            percent=40.6,
+            warning=True,
+            missing_hours=11.0,
+        )
+    )
+    assert quota.hours == 14.0
+    assert quota.planned_hours == 3.0
+    assert quota.missing_hours == 11.0
+
+
+def test_parse_quota_defaults_planned_hours_for_servers_that_do_not_send_it() -> None:
+    assert _parse_quota(make_raw_quota(hours=14.0)).planned_hours == 0.0
+
+
 # ---------------------------------------------------------------------------
 # _parse_forecast
 # ---------------------------------------------------------------------------

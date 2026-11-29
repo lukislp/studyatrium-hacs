@@ -100,6 +100,7 @@ def _excerpt(content: str | None, limit: int = 120) -> str | None:
 def _quota_attrs(quota) -> dict[str, Any]:
     return {
         "hours": quota.hours,
+        "planned_hours": quota.planned_hours,
         "target_min_hours": quota.target_min,
         "target_max_hours": quota.target_max,
         "warning": quota.warning,

@@ -104,6 +104,9 @@ class QuotaInfo:
     percent: float
     warning: bool
     missing_hours: float
+    # Scheduled, not-yet-studied hours of the window, reported separately by the server
+    # (never part of `hours`/`percent`/`warning`). 0.0 against servers that do not send it.
+    planned_hours: float = 0.0
 
 
 @dataclasses.dataclass
@@ -354,6 +357,7 @@ def _parse_quota(raw: dict[str, Any]) -> QuotaInfo:
         percent=raw["percent"],
         warning=raw["warning"],
         missing_hours=raw["missingHours"],
+        planned_hours=raw.get("plannedHours", 0.0),
     )
 
 
