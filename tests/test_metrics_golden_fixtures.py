@@ -130,11 +130,12 @@ def _raw_summary_from_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
     wire shape itself; test_coordinator_calc.py covers the rest of the parsing surface with
     hand-built inputs).
 
-    "hours.week"/"hours.month" and "weekQuota.hours"/"monthQuota.hours" deliberately use TWO
-    DIFFERENT fixture fields (docs/ARCHITECTURE.md "Number semantics"): the former are
-    studied-only (expected.weekStudiedHours/monthStudiedHours), the latter count every
-    session planned in the window (expected.weekHours/monthHours) - same split
-    MetricsController.ComputeSummaryAsync makes server-side."""
+    "hours.week"/"hours.month" and "weekQuota.hours"/"monthQuota.hours" are the SAME studied-only
+    figure (expected.weekStudiedHours/monthStudiedHours; owner decision 2026-11-29, docs/
+    ARCHITECTURE.md "Number semantics" in the server repo): planned sessions never count toward
+    progress and are reported separately as "plannedHours" (expected.weekPlannedHours/
+    monthPlannedHours, absent -> 0.0 in fixtures from before that decision), and the
+    quotas' "missingHours" is the distance to the MINIMUM target."""
     settings = scenario["settings"]
     expected = scenario["expected"]
     return {
@@ -148,7 +149,8 @@ def _raw_summary_from_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
             "totalSessions": 0,
         },
         "weekQuota": {
-            "hours": expected["weekHours"],
+            "hours": expected["weekStudiedHours"],
+            "plannedHours": expected.get("weekPlannedHours", 0.0),
             "targetMin": settings["weeklyGoalMinHours"],
             "targetMax": settings["weeklyGoalMaxHours"],
             "percent": expected["weekQuotaPercent"],
@@ -157,7 +159,8 @@ def _raw_summary_from_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
             "missingHours": expected["weekQuotaMissingHours"],
         },
         "monthQuota": {
-            "hours": expected["monthHours"],
+            "hours": expected["monthStudiedHours"],
+            "plannedHours": expected.get("monthPlannedHours", 0.0),
             "targetMin": settings["monthlyGoalMinHours"],
             "targetMax": settings["monthlyGoalMaxHours"],
             "percent": expected["monthQuotaPercent"],
@@ -209,16 +212,18 @@ def _run_scenario(scenario: dict[str, Any]) -> dict[str, Any]:
     return {
         "streak": data.streak_days,
         "longestStreak": data.longest_streak_days,
-        # data.week_hours/month_hours are the studied-only DTO fields (hours.week/month);
-        # week_quota.hours/month_quota.hours stay the planned-window ones - see
+        # data.week_hours/month_hours (hours.week/month) and week_quota.hours/month_quota.hours
+        # are the same studied-only figure; planned hours are a separate field - see
         # _raw_summary_from_scenario's docstring.
         "weekStudiedHours": data.week_hours,
         "weekQuotaHours": data.week_quota.hours,
+        "weekPlannedHours": data.week_quota.planned_hours,
         "weekQuotaPercent": data.week_quota.percent,
         "weekQuotaWarning": data.week_quota.warning,
         "weekQuotaMissingHours": data.week_quota.missing_hours,
         "monthStudiedHours": data.month_hours,
         "monthQuotaHours": data.month_quota.hours,
+        "monthPlannedHours": data.month_quota.planned_hours,
         "monthQuotaPercent": data.month_quota.percent,
         "monthQuotaWarning": data.month_quota.warning,
         "monthQuotaMissingHours": data.month_quota.missing_hours,
@@ -242,13 +247,16 @@ def _assert_matches(actual: dict[str, Any], expected: dict[str, Any]) -> None:
     assert actual["longestStreak"] == expected["longestStreak"]
 
     assert actual["weekStudiedHours"] == expected["weekStudiedHours"]
-    assert actual["weekQuotaHours"] == expected["weekHours"]
+    # Progress is studied only: the quota's hours ARE the studied hours, planned is separate.
+    assert actual["weekQuotaHours"] == expected["weekStudiedHours"]
+    assert actual["weekPlannedHours"] == expected.get("weekPlannedHours", 0.0)
     assert actual["weekQuotaPercent"] == expected["weekQuotaPercent"]
     assert actual["weekQuotaWarning"] == expected["weekQuotaWarning"]
     assert actual["weekQuotaMissingHours"] == expected["weekQuotaMissingHours"]
 
     assert actual["monthStudiedHours"] == expected["monthStudiedHours"]
-    assert actual["monthQuotaHours"] == expected["monthHours"]
+    assert actual["monthQuotaHours"] == expected["monthStudiedHours"]
+    assert actual["monthPlannedHours"] == expected.get("monthPlannedHours", 0.0)
     assert actual["monthQuotaPercent"] == expected["monthQuotaPercent"]
     assert actual["monthQuotaWarning"] == expected["monthQuotaWarning"]
     assert actual["monthQuotaMissingHours"] == expected["monthQuotaMissingHours"]

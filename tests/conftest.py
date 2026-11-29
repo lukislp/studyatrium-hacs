@@ -78,6 +78,7 @@ def make_raw_quota(
     percent: float = 0.0,
     warning: bool = True,
     missing_hours: float = 25.0,
+    planned_hours: float | None = None,
 ) -> dict[str, Any]:
     """Build a raw (server-shaped) weekQuota/monthQuota object, as api.py's
     _parse_quota expects to consume it - the `minPercent` field the contract
@@ -87,8 +88,11 @@ def make_raw_quota(
     `warning` defaults True (matching the other defaults: 0 hours studied against a
     positive 25h target is realistically "under target" - StudyMetrics.CalcQuota would
     compute the same) rather than an arbitrary False, since several integration tests
-    rely on the default mock representing a genuinely empty, under-target state."""
-    return {
+    rely on the default mock representing a genuinely empty, under-target state.
+
+    `planned_hours` is only included when given: servers from before the 2026-11-29 target
+    definition (studied-only progress, planned hours reported separately) don't send it."""
+    raw = {
         "hours": hours,
         "targetMin": target_min,
         "targetMax": target_max,
@@ -97,6 +101,9 @@ def make_raw_quota(
         "warning": warning,
         "missingHours": missing_hours,
     }
+    if planned_hours is not None:
+        raw["plannedHours"] = planned_hours
+    return raw
 
 
 def make_raw_metrics_summary(
