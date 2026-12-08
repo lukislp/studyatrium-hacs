@@ -2,11 +2,11 @@
 
 (formerly StudyLife)
 
-[![CI/CD](https://github.com/lukislp/studylife-hacs/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/lukislp/studylife-hacs/actions/workflows/ci-cd.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lukislp/studylife-hacs/badge)](https://scorecard.dev/viewer/?uri=github.com/lukislp/studylife-hacs) [![CodeQL](https://github.com/lukislp/studylife-hacs/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/lukislp/studylife-hacs/security/code-scanning) [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lukislp/studylife-hacs?quickstart=1)
-[![Release](https://img.shields.io/github/v/release/lukislp/studylife-hacs)](https://github.com/lukislp/studylife-hacs/releases)
-[![License: MIT](https://img.shields.io/github/license/lukislp/studylife-hacs)](LICENSE)
+[![CI/CD](https://github.com/lukislp/studyatrium-hacs/actions/workflows/ci-cd.yml/badge.svg)](https://github.com/lukislp/studyatrium-hacs/actions/workflows/ci-cd.yml) [![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lukislp/studyatrium-hacs/badge)](https://scorecard.dev/viewer/?uri=github.com/lukislp/studyatrium-hacs) [![CodeQL](https://github.com/lukislp/studyatrium-hacs/actions/workflows/github-code-scanning/codeql/badge.svg)](https://github.com/lukislp/studyatrium-hacs/security/code-scanning) [![Open in GitHub Codespaces](https://github.com/codespaces/badge.svg)](https://codespaces.new/lukislp/studyatrium-hacs?quickstart=1)
+[![Release](https://img.shields.io/github/v/release/lukislp/studyatrium-hacs)](https://github.com/lukislp/studyatrium-hacs/releases)
+[![License: MIT](https://img.shields.io/github/license/lukislp/studyatrium-hacs)](LICENSE)
 [![HACS Custom](https://img.shields.io/badge/HACS-Custom-orange.svg)](https://hacs.xyz/)
-[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/lukislp/studylife-hacs/main/.github/badges/coverage.json)](https://github.com/lukislp/studylife-hacs/actions/workflows/ci-cd.yml)
+[![Coverage](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/lukislp/studyatrium-hacs/main/.github/badges/coverage.json)](https://github.com/lukislp/studyatrium-hacs/actions/workflows/ci-cd.yml)
 
 Home Assistant custom integration for [StudyAtrium](https://github.com/lukislp/studylife), a
 self-hosted study organizer (Blazor WASM + ASP.NET Core). Polls the existing REST API and
@@ -33,7 +33,7 @@ integration doesn't change anything in the StudyAtrium app.
 
 ## Installation
 
-1. Install it through HACS (three dots, **Custom repositories**, add `https://github.com/lukislp/studylife-hacs` with type **Integration**, install **StudyAtrium**; HACS installs the `studylife.zip` of the chosen release), or by hand: unpack `studylife.zip` of a [release](https://github.com/lukislp/studylife-hacs/releases) into `config/custom_components/studylife/` of your Home Assistant instance (end result: `config/custom_components/studylife/manifest.json`).
+1. Install it through HACS (three dots, **Custom repositories**, add `https://github.com/lukislp/studyatrium-hacs` with type **Integration**, install **StudyAtrium**; HACS installs the `studylife.zip` of the chosen release), or by hand: unpack `studylife.zip` of a [release](https://github.com/lukislp/studyatrium-hacs/releases) into `config/custom_components/studylife/` of your Home Assistant instance (end result: `config/custom_components/studylife/manifest.json`).
 2. Restart Home Assistant.
 3. **Settings → Devices & Services → Add Integration → "StudyAtrium"** — a menu asks what to add: a **StudyAtrium account** (a server) or a **studylife-display panel** (see [studylife-display](#studylife-display-optional) below). For an account: enter the base URL of the StudyAtrium server (e.g. `http://studylife.local:8080`) and the API key. Generate the key once on the **StudyAtrium app's setup page** (the "Home Assistant" card) and copy the value shown — it's displayed only once. The key is long-lived — it never rotates and never expires, so this really is a one-time step (see [API key](#api-key) below).
 
@@ -44,7 +44,7 @@ The poll interval (default 30s, same as the client's `AppStateService`) can be a
 ## studylife-display (optional)
 
 An optional second kind of entry connects Home Assistant directly to one or more
-[studylife-display](https://github.com/lukislp/studylife-display) e-paper panels on the
+[studyatrium-display](https://github.com/lukislp/studyatrium-display) e-paper panels on the
 LAN — a completely separate service from the StudyAtrium server, talking to the display's
 own bearer-token JSON API (`DISPLAY_API_TOKEN`, off by default there too) rather than
 StudyAtrium's `X-Api-Key`. **Any number of displays can be added, each becomes its own

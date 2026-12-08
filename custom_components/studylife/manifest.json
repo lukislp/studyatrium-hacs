@@ -6,10 +6,10 @@
   ],
   "config_flow": true,
   "dependencies": [],
-  "documentation": "https://github.com/lukislp/studylife-hacs",
+  "documentation": "https://github.com/lukislp/studyatrium-hacs",
   "integration_type": "hub",
   "iot_class": "local_polling",
-  "issue_tracker": "https://github.com/lukislp/studylife-hacs/issues",
+  "issue_tracker": "https://github.com/lukislp/studyatrium-hacs/issues",
   "requirements": [],
   "version": "0.0.0",
   "zeroconf": [
