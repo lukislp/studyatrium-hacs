@@ -35,7 +35,7 @@ permissions:
 
 jobs:
   ci:
-    uses: lukislp/ci-workflows/.github/workflows/hacs-ci.yml@ec8dd0747bb782dc108e49bd43ec1b43538401de # v1.11.16
+    uses: lukislp/ci-workflows/.github/workflows/hacs-ci.yml@41145bd7511af65b4b6d1df713dc491b8a95fbfb # v1.11.18
     permissions:
       contents: read
     with:
