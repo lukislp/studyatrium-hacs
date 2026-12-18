@@ -25,7 +25,14 @@ deliberately conservative:
 4. Several candidates: only the one named like the former built-in degree
    (`FORMER_BUILTIN_PROGRAMME_NAME`, the name of the server's template) qualifies, if
    there is exactly one such programme.
-5. Anything else is ambiguous: nothing is moved and a warning is logged. Guessing
+5. No candidate at all: the running integration may already have created entities for
+   the new programme (it adds programme entities dynamically on every poll, possibly
+   hours before this migration ran). Then a programme that has entities, all of them
+   created after the newest `builtin` entry (`RegistryEntry.created_at`), and is the
+   only programme named like the former built-in degree is taken. Its freshly created
+   duplicates are removed (they only have a short history) and the legacy entries are
+   moved onto the target unique ids, so the original entity ids and statistics win.
+6. Anything else is ambiguous: nothing is moved and a warning is logged. Guessing
    wrong would attach one programme's statistics to another.
 
 The step is state based, not version based: it runs on every setup, does nothing when
@@ -59,7 +66,9 @@ _PROGRAM_ID_IN_IDENTIFIER = re.compile(r"_program_(\d+)$")
 
 
 def select_successor(
-    programs: Iterable[StudyProgram], claimed_ids: Collection[int]
+    programs: Iterable[StudyProgram],
+    claimed_ids: Collection[int],
+    newer_claimed_ids: Collection[int] = (),
 ) -> int | None:
     """Pure decision: the id of the programme that replaces the former built-in one, or
     None when there is none or it cannot be told apart (see the module docstring)."""
@@ -67,6 +76,13 @@ def select_successor(
     if any(p.id is None or p.id == 0 or p.is_built_in for p in listed):
         return None
     candidates = [p for p in listed if p.id not in claimed_ids]
+    if not candidates:
+        # Every programme already has entities: only a unique, same-named programme whose
+        # entities all post-date the legacy ones can be the freshly created copy.
+        reused = [p for p in listed if p.name == FORMER_BUILTIN_PROGRAMME_NAME]
+        if len(reused) == 1 and reused[0].id in newer_claimed_ids:
+            return reused[0].id
+        return None
     if len(candidates) == 1:
         return candidates[0].id
     named = [p for p in candidates if p.name == FORMER_BUILTIN_PROGRAMME_NAME]
@@ -100,6 +116,32 @@ def _claimed_program_ids(
     return claimed
 
 
+def _newer_claimed_ids(
+    entry: ConfigEntry,
+    entities: Iterable[er.RegistryEntry],
+    legacy_entities: Iterable[er.RegistryEntry],
+) -> set[int]:
+    """Claimed programme ids whose entities were ALL created after the newest legacy one."""
+    legacy_times = [e.created_at for e in legacy_entities]
+    if not legacy_times:
+        return set()
+    newest_legacy = max(legacy_times)
+    prefix = f"{entry.entry_id}_program_"
+    created: dict[int, list] = {}
+    for reg_entity in entities:
+        if reg_entity.unique_id.startswith(prefix):
+            match = _PROGRAM_ID_IN_UNIQUE_ID.match(
+                reg_entity.unique_id.removeprefix(entry.entry_id)
+            )
+            if match:
+                created.setdefault(int(match.group(1)), []).append(
+                    reg_entity.created_at
+                )
+    return {
+        pid for pid, times in created.items() if all(t > newest_legacy for t in times)
+    }
+
+
 def async_migrate_builtin_programme(
     hass: HomeAssistant, entry: ConfigEntry, programs: list[StudyProgram]
 ) -> int | None:
@@ -122,7 +164,9 @@ def async_migrate_builtin_programme(
         return None
 
     successor = select_successor(
-        programs, _claimed_program_ids(entry, entities, devices)
+        programs,
+        _claimed_program_ids(entry, entities, devices),
+        _newer_claimed_ids(entry, entities, legacy_entities),
     )
     if successor is None:
         if not any(p.id is None or p.id == 0 or p.is_built_in for p in programs):
@@ -140,22 +184,39 @@ def async_migrate_builtin_programme(
         new_unique_id = new_prefix + reg_entity.unique_id.removeprefix(
             legacy_uid_prefix
         )
-        if ent_reg.async_get_entity_id(
+        duplicate_id = ent_reg.async_get_entity_id(
             reg_entity.domain, reg_entity.platform, new_unique_id
-        ):
-            _LOGGER.warning(
-                "Not moving %s: an entity with unique id %s already exists",
+        )
+        if duplicate_id:
+            # The running integration already created this entity for the new programme;
+            # the legacy entity (original entity id, long history) replaces it.
+            ent_reg.async_remove(duplicate_id)
+            _LOGGER.info(
+                "Replaced %s (created for programme %s) by %s with its history",
+                duplicate_id,
+                successor,
                 reg_entity.entity_id,
-                new_unique_id,
             )
-            continue
         ent_reg.async_update_entity(reg_entity.entity_id, new_unique_id=new_unique_id)
         moved += 1
 
     new_identifier = (DOMAIN, f"{entry.entry_id}_program_{successor}")
-    if legacy_device is not None and not any(
-        new_identifier in d.identifiers for d in devices
-    ):
+    if legacy_device is not None:
+        for duplicate in [d for d in devices if new_identifier in d.identifiers]:
+            # Entities of the duplicate device without a legacy counterpart follow the
+            # legacy device, then the empty duplicate goes.
+            for leftover in er.async_entries_for_device(
+                ent_reg, duplicate.id, include_disabled_entities=True
+            ):
+                ent_reg.async_update_entity(
+                    leftover.entity_id, device_id=legacy_device.id
+                )
+            dev_reg.async_remove_device(duplicate.id)
+            _LOGGER.info(
+                "Replaced device %s (created for programme %s) by the former built-in one",
+                duplicate.name,
+                successor,
+            )
         dev_reg.async_update_device(
             legacy_device.id,
             new_identifiers=(legacy_device.identifiers - {legacy_identifier})
