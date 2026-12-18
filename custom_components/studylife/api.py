@@ -220,16 +220,18 @@ class StudyLifeApiClient:
     ) -> list[dict[str, Any]]:
         """Course catalog. Without `program_id` the server resolves the ACTIVE study
         programme from the settings; with one, that specific programme's catalog is
-        returned (0 = the built-in catalog, matching CoursesController's convention).
+        returned. Server 5.0.0 answers `[]` without an active programme and for 0 or an
+        unknown id (0 was the built-in catalog of older servers). Courses carry
+        `archivedAt`.
         The programme-specific URL keeps each programme's ETag cache entry separate."""
         if program_id is None:
             return await self._get("/api/courses")
         return await self._get(f"/api/courses?program={program_id}")
 
     async def async_get_study_programs(self) -> list[dict[str, Any]]:
-        """List of all study programmes (the built-in one plus any custom ones the
-        user created), each {id, name, isBuiltIn, isCompleted} - id is null for the
-        built-in entry. Doesn't take a `program` filter itself; which one is active
+        """List of all study programmes of the user, each {id, name, isBuiltIn,
+        isCompleted}. Server 5.0.0: every programme has a real id and isBuiltIn is always
+        false; older servers list their shared built-in programme with id null. Doesn't take a `program` filter itself; which one is active
         lives on /api/settings (activeStudyProgramId)."""
         return await self._get("/api/studyprograms")
 
@@ -244,7 +246,7 @@ class StudyLifeApiClient:
         grade, forecast, course hours, neglected course, weekly report, topics, month
         comparison, upcoming course goals - see docs/api's metrics contract for the exact
         shape). `program_id=None` lets the server resolve the caller's ACTIVE programme
-        (same convention as async_get_courses); an explicit id (0 = built-in) asks for one
+        (same convention as async_get_courses); an explicit id asks for one
         specific programme - the coordinator calls this once per study programme.
 
         Deliberately never sends the contract's optional `now=` override: that exists so

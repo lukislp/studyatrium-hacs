@@ -85,7 +85,7 @@ PROGRAM_BINARY_SENSOR_DESCRIPTIONS: tuple[
     StudyLifeProgramBinarySensorDescription(
         # The programme's MANUAL completion flag (PUT /api/studyprograms/{id}/completed,
         # set via the web UI) - never flipped automatically, not even at 100% ECTS.
-        # Always off for the built-in programme, which has no such flag server-side.
+        # Always off for a pre-5.0.0 server's built-in programme, which has no such flag.
         key="program_completed",
         translation_key="program_completed",
         icon="mdi:school",

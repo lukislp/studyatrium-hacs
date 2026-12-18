@@ -2,7 +2,7 @@
 
 Device layout: one "hub" device per config entry (app-global entities: sessions,
 timer, notes, calendars, course picker, ...) plus one device PER STUDY PROGRAMME
-(built-in and custom, completed or not), each carrying that programme's progress
+(completed or not), each carrying that programme's progress
 sensors. Programme devices hang off the hub via `via_device_id`, so the HA UI shows
 them as children of the StudyAtrium server they belong to. The hub device is
 registered in __init__.py before the platforms are set up (see
@@ -63,9 +63,9 @@ class StudyLifeEntity(CoordinatorEntity[StudyLifeCoordinator]):
             self._attr_unique_id = f"{entry.entry_id}_{key}"
             self._attr_device_info = hub_device_info(entry)
         else:
-            # program_id is the coordinator's stable string key ("builtin" for the
-            # built-in programme, the DB id as string otherwise) - the server's own
-            # null/0 convention isn't hashable-stable enough for HA identifiers.
+            # program_id is the coordinator's stable string key: the programme's DB id as
+            # a string ("builtin" only for the shared built-in programme of servers older
+            # than 5.0.0, see migration.py).
             self._attr_unique_id = f"{entry.entry_id}_program_{program_id}_{key}"
             device_info = DeviceInfo(
                 identifiers={(DOMAIN, f"{entry.entry_id}_program_{program_id}")},

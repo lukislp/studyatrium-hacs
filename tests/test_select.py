@@ -84,6 +84,30 @@ def test_options_excludes_unselected_and_completed_courses(
     assert entity.options == ["Algorithms"]
 
 
+def test_options_exclude_archived_courses(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    courses = [
+        make_course(id=100001, name="Algorithms"),
+        make_course(id=100002, name="Old course", archived_at="2026-12-01T10:00:00"),
+    ]
+    data = _make_data(courses=courses, selected=[100001, 100002])
+    entity = _build_entity(hass, mock_config_entry, data)
+
+    assert entity.options == ["Algorithms"]
+    assert entity.extra_state_attributes["active_courses"] == [courses[0]]
+
+
+def test_no_courses_gives_no_option_and_no_course_id(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry
+) -> None:
+    entity = _build_entity(hass, mock_config_entry, _make_data(courses=[], selected=[]))
+
+    assert entity.options == []
+    assert entity.current_option is None
+    assert entity.extra_state_attributes["course_id"] is None
+
+
 # ---------------------------------------------------------------------------
 # current_option
 # ---------------------------------------------------------------------------

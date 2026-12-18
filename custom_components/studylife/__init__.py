@@ -32,6 +32,7 @@ from .display_coordinator import DisplayCoordinator
 from .display_repairs import async_delete_display_issues
 from .entity import async_register_hub_device
 from .instance import async_fetch_and_store_instance_id
+from .migration import async_migrate_builtin_programme
 from .services import (
     SERVICE_CREATE_SESSION,
     SERVICE_DELETE_SESSION,
@@ -100,6 +101,10 @@ async def _async_setup_account_entry(hass: HomeAssistant, entry: ConfigEntry) ->
     # Registered up front so programme devices can reference the hub by device id
     # (via_device_id) no matter which platform adds its entities first.
     coordinator.hub_device_id = async_register_hub_device(hass, entry)
+
+    # Server 5.0.0 removed the built-in programme: carry its entities (and statistics)
+    # over to the programme that replaced it, before any platform registers new ones.
+    async_migrate_builtin_programme(hass, entry, coordinator.data.study_programs)
 
     await async_register_services(hass)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS_ACCOUNT)

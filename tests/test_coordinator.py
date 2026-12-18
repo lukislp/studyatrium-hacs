@@ -147,20 +147,66 @@ async def test_metrics_achievements_endpoint_missing_also_maps_to_update_failed(
     assert isinstance(coordinator.last_exception, UpdateFailed)
 
 
-async def test_no_study_programs_at_all_fails_loudly_instead_of_crashing(
+async def test_no_study_programs_at_all_gives_an_empty_state(
     hass: HomeAssistant, mock_api_client: AsyncMock
 ) -> None:
-    """Should not happen against a real server (GET /api/studyprograms always returns at
-    least the synthetic built-in entry), but a malformed/empty response must still
-    degrade to a comprehensible UpdateFailed, not an unhandled KeyError."""
+    """Server 5.0.0 starts new users without any programme; the metrics endpoints answer
+    404 then, so they are not asked and every programme-scoped value is empty/zero."""
     mock_api_client.async_get_study_programs.return_value = []
+    mock_api_client.async_get_settings.return_value = {
+        "weeklyGoalMinHours": 10,
+        "weeklyGoalMaxHours": 15,
+    }
 
     coordinator = StudyLifeCoordinator(hass, mock_api_client, timedelta(seconds=30))
     await coordinator.async_refresh()
 
-    assert coordinator.last_update_success is False
-    assert isinstance(coordinator.last_exception, UpdateFailed)
-    assert "no study programmes" in str(coordinator.last_exception)
+    assert coordinator.last_update_success is True
+    mock_api_client.async_get_metrics_summary.assert_not_awaited()
+    mock_api_client.async_get_metrics_achievements.assert_not_awaited()
+    data = coordinator.data
+    assert data.programs == {}
+    assert data.active_study_program is None
+    assert data.courses == []
+    assert data.achievements == []
+    assert data.week_hours == 0
+    assert data.week_quota.target_min == 10
+    assert data.week_quota.target_max == 15
+
+
+async def test_server_5_programme_with_real_id_is_never_keyed_as_builtin(
+    hass: HomeAssistant, mock_api_client: AsyncMock
+) -> None:
+    mock_api_client.async_get_study_programs.return_value = [
+        make_raw_study_program(id=100001, name="Degree", is_built_in=False),
+    ]
+    mock_api_client.async_get_settings.return_value = {"activeStudyProgramId": 100001}
+
+    coordinator = StudyLifeCoordinator(hass, mock_api_client, timedelta(seconds=30))
+    await coordinator.async_refresh()
+
+    assert coordinator.last_update_success is True
+    assert mock_api_client.async_get_courses.call_args_list == [call(100001)]
+    assert set(coordinator.data.programs) == {"100001"}
+    assert coordinator.data.active_study_program.id == 100001
+    mock_api_client.async_get_metrics_achievements.assert_awaited_once_with(100001)
+
+
+async def test_missing_active_programme_falls_back_to_the_first_programme(
+    hass: HomeAssistant, mock_api_client: AsyncMock
+) -> None:
+    mock_api_client.async_get_study_programs.return_value = [
+        make_raw_study_program(id=100001, name="Degree", is_built_in=False),
+        make_raw_study_program(id=100002, name="Other", is_built_in=False),
+    ]
+    mock_api_client.async_get_settings.return_value = {"activeStudyProgramId": None}
+
+    coordinator = StudyLifeCoordinator(hass, mock_api_client, timedelta(seconds=30))
+    await coordinator.async_refresh()
+
+    assert coordinator.data.active_study_program.id == 100001
+    assert coordinator.data.programs["100001"].is_active is True
+    assert coordinator.data.programs["100002"].is_active is False
 
 
 async def test_weekly_report_event_not_fired_on_first_refresh(

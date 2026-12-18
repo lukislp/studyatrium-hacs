@@ -295,8 +295,10 @@ def make_course(
     semester: int = 1,
     group: str | None = None,
     topics: list[str] | None = None,
+    archived_at: str | None = None,
 ) -> dict[str, Any]:
     return {
+        "archivedAt": archived_at,
         "id": id,
         "name": name,
         "color": color,

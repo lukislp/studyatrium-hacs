@@ -232,7 +232,7 @@
       "description": "Creates a new study session in StudyAtrium.",
       "fields": {
         "device_id": { "name": "Device", "description": "Only needed if multiple StudyAtrium servers are configured." },
-        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog (built-in or custom)." },
+        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog (see /api/courses)." },
         "course_name": { "name": "Course name (deprecated)", "description": "Deprecated, ignored. The server now derives the course name from the catalog." },
         "course_color": { "name": "Course color (deprecated)", "description": "Deprecated, ignored. The server now derives the course color from the catalog." },
         "start_time": { "name": "Start", "description": "Start of the study session." },
@@ -248,7 +248,7 @@
       "fields": {
         "device_id": { "name": "Device", "description": "Only needed if multiple StudyAtrium servers are configured." },
         "session_id": { "name": "Session ID", "description": "ID of the session to edit." },
-        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog (built-in or custom) if changing the session's course." },
+        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog if changing the session's course." },
         "course_name": { "name": "Course name (deprecated)", "description": "Deprecated, ignored. The server now derives the course name from the catalog." },
         "course_color": { "name": "Course color (deprecated)", "description": "Deprecated, ignored. The server now derives the course color from the catalog." },
         "start_time": { "name": "Start", "description": "New start of the study session." },
@@ -272,7 +272,7 @@
       "description": "Creates or updates the target date, grade and/or completion note for a course.",
       "fields": {
         "device_id": { "name": "Device", "description": "Only needed if multiple StudyAtrium servers are configured." },
-        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog (built-in or custom)." },
+        "course_id": { "name": "Course ID", "description": "Numeric ID of the course. Must exist in your course catalog (see /api/courses)." },
         "course_name": { "name": "Course name (deprecated)", "description": "Deprecated, ignored. The server now derives the course name from the catalog." },
         "target_date": { "name": "Target date", "description": "Desired completion date." },
         "grade": { "name": "Grade", "description": "Final grade, e.g. 1.3." },
@@ -295,7 +295,7 @@
       "description": "Sets which study programme the StudyAtrium app itself treats as active (course selection, web dashboard). All programmes stay visible in Home Assistant as their own devices with their own sensors regardless - only the hub's course-related entities (course picker, goals calendar, resolved course lists) follow the switch.",
       "fields": {
         "device_id": { "name": "Device", "description": "Only needed if multiple StudyAtrium servers are configured." },
-        "program_id": { "name": "Programme ID", "description": "ID of the study programme (see sensor.studylife_active_program, attribute 'programs'). Omit to switch back to the built-in programme." }
+        "program_id": { "name": "Programme ID", "description": "ID of the study programme (see sensor.studylife_active_program, attribute 'programs')." }
       }
     }
   },
@@ -304,7 +304,7 @@
     "unknown_device": { "message": "Unknown device: {device_id}" },
     "device_not_studylife": { "message": "This device does not belong to any StudyAtrium integration." },
     "multiple_servers_need_device_id": { "message": "Multiple StudyAtrium servers configured - please specify device_id in the service call." },
-    "course_not_in_catalog": { "message": "Course ID {course_id} does not exist. It must be a course from your StudyAtrium catalog (built-in or custom, see /api/courses) - the server no longer accepts an unknown course_id with a manually supplied course_name." },
+    "course_not_in_catalog": { "message": "Course ID {course_id} does not exist. It must be a course from your StudyAtrium catalog (see /api/courses) - the server no longer accepts an unknown course_id with a manually supplied course_name." },
     "course_rejected_by_server": { "message": "StudyAtrium rejected course ID {course_id} - the course list may have changed. This integration refreshes its course catalog on the next poll (or reload the integration now to refresh it immediately), then try again." },
     "session_not_found": { "message": "Session {session_id} was not found." },
     "unknown_program": { "message": "Programme ID {program_id} is not known (sensor.studylife_active_program, attribute 'programs')." }
