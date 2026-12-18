@@ -232,7 +232,7 @@
       "description": "Legt eine neue Lerneinheit in StudyAtrium an.",
       "fields": {
         "device_id": { "name": "Gerät", "description": "Nur nötig, wenn mehrere StudyAtrium-Server konfiguriert sind." },
-        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein (eingebaut oder eigen)." },
+        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein (siehe /api/courses)." },
         "course_name": { "name": "Kursname (veraltet)", "description": "Veraltet, wird ignoriert. Der Server leitet den Kursnamen jetzt aus dem Katalog ab." },
         "course_color": { "name": "Kursfarbe (veraltet)", "description": "Veraltet, wird ignoriert. Der Server leitet die Kursfarbe jetzt aus dem Katalog ab." },
         "start_time": { "name": "Start", "description": "Beginn der Lerneinheit." },
@@ -248,7 +248,7 @@
       "fields": {
         "device_id": { "name": "Gerät", "description": "Nur nötig, wenn mehrere StudyAtrium-Server konfiguriert sind." },
         "session_id": { "name": "Session-ID", "description": "ID der zu bearbeitenden Session." },
-        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein (eingebaut oder eigen), wenn der Kurs der Session geändert wird." },
+        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein, wenn der Kurs der Session geändert wird." },
         "course_name": { "name": "Kursname (veraltet)", "description": "Veraltet, wird ignoriert. Der Server leitet den Kursnamen jetzt aus dem Katalog ab." },
         "course_color": { "name": "Kursfarbe (veraltet)", "description": "Veraltet, wird ignoriert. Der Server leitet die Kursfarbe jetzt aus dem Katalog ab." },
         "start_time": { "name": "Start", "description": "Neuer Beginn der Lerneinheit." },
@@ -272,7 +272,7 @@
       "description": "Legt Zieldatum, Note und/oder Abschluss-Notiz für einen Kurs an oder aktualisiert sie.",
       "fields": {
         "device_id": { "name": "Gerät", "description": "Nur nötig, wenn mehrere StudyAtrium-Server konfiguriert sind." },
-        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein (eingebaut oder eigen)." },
+        "course_id": { "name": "Kurs-ID", "description": "Numerische ID des Kurses. Muss im Kurskatalog vorhanden sein (siehe /api/courses)." },
         "course_name": { "name": "Kursname (veraltet)", "description": "Veraltet, wird ignoriert. Der Server leitet den Kursnamen jetzt aus dem Katalog ab." },
         "target_date": { "name": "Ziel-Datum", "description": "Gewünschtes Abschlussdatum." },
         "grade": { "name": "Note", "description": "Abschlussnote, z. B. 1,3." },
@@ -295,7 +295,7 @@
       "description": "Setzt, welcher Studiengang in der StudyAtrium-App selbst aktiv ist (Kursauswahl, Web-Dashboard). In Home Assistant bleiben unabhängig davon alle Studiengänge als eigene Geräte mit eigenen Sensoren sichtbar - nur die kursbezogenen Hub-Entitäten (Kurs-Picker, Kursziel-Kalender, aufgelöste Kurslisten) folgen dem Wechsel.",
       "fields": {
         "device_id": { "name": "Gerät", "description": "Nur nötig, wenn mehrere StudyAtrium-Server konfiguriert sind." },
-        "program_id": { "name": "Studiengang-ID", "description": "ID des Studiengangs (siehe sensor.studylife_active_program, Attribut 'programs'). Weglassen, um zum eingebauten Studiengang zurückzuwechseln." }
+        "program_id": { "name": "Studiengang-ID", "description": "ID des Studiengangs (siehe sensor.studylife_active_program, Attribut 'programs')." }
       }
     }
   },
@@ -304,7 +304,7 @@
     "unknown_device": { "message": "Unbekanntes Gerät: {device_id}" },
     "device_not_studylife": { "message": "Dieses Gerät gehört zu keiner StudyAtrium-Integration." },
     "multiple_servers_need_device_id": { "message": "Mehrere StudyAtrium-Server konfiguriert - bitte device_id im Service-Aufruf angeben." },
-    "course_not_in_catalog": { "message": "Kurs-ID {course_id} existiert nicht. Es muss ein Kurs aus dem StudyAtrium-Katalog sein (eingebaut oder eigen, siehe /api/courses) - der Server akzeptiert eine unbekannte course_id nicht mehr, auch nicht mit manuell angegebenem course_name." },
+    "course_not_in_catalog": { "message": "Kurs-ID {course_id} existiert nicht. Es muss ein Kurs aus dem StudyAtrium-Katalog sein (siehe /api/courses) - der Server akzeptiert eine unbekannte course_id nicht mehr, auch nicht mit manuell angegebenem course_name." },
     "course_rejected_by_server": { "message": "StudyAtrium hat Kurs-ID {course_id} abgelehnt - die Kursliste hat sich möglicherweise geändert. Diese Integration aktualisiert ihren Kurskatalog beim nächsten Abrufzyklus (oder die Integration jetzt neu laden, um ihn sofort zu aktualisieren) - danach erneut versuchen." },
     "session_not_found": { "message": "Session {session_id} wurde nicht gefunden." },
     "unknown_program": { "message": "Studiengang-ID {program_id} ist nicht bekannt (sensor.studylife_active_program, Attribut 'programs')." }

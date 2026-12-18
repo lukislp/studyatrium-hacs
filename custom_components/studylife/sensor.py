@@ -39,6 +39,7 @@ from .coordinator import (
     StudyLifeData,
     StudyLifeProgramData,
     StudySession,
+    offerable_courses,
 )
 from .display_sensor import async_setup_display_sensor_entry
 from .entity import StudyLifeEntity, StudyLifeProgramEntity
@@ -432,10 +433,18 @@ SENSOR_DESCRIPTIONS: tuple[StudyLifeSensorDescription, ...] = (
         key="active_program",
         translation_key="active_program",
         icon="mdi:school",
-        value_fn=lambda data: data.active_study_program.name,
+        value_fn=lambda data: (
+            data.active_study_program.name if data.active_study_program else None
+        ),
         attrs_fn=lambda data: {
-            "program_id": data.active_study_program.id,
-            "is_built_in": data.active_study_program.is_built_in,
+            "program_id": (
+                data.active_study_program.id if data.active_study_program else None
+            ),
+            "is_built_in": (
+                data.active_study_program.is_built_in
+                if data.active_study_program
+                else False
+            ),
             "programs_count": len(data.study_programs),
             "completed_programs_count": sum(
                 1 for p in data.study_programs if p.is_completed
@@ -600,9 +609,9 @@ PROGRAM_SENSOR_DESCRIPTIONS: tuple[StudyLifeProgramSensorDescription, ...] = (
         icon="mdi:book-multiple-outline",
         native_unit_of_measurement="courses",
         state_class=SensorStateClass.MEASUREMENT,
-        value_fn=lambda program: len(program.courses),
+        value_fn=lambda program: len(offerable_courses(program.courses)),
         attrs_fn=lambda program: {
-            "courses": program.courses,
+            "courses": offerable_courses(program.courses),
             "total_hours": program.total_hours,
             "total_sessions": program.total_sessions,
         },

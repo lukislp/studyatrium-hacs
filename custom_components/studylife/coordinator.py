@@ -23,11 +23,10 @@ Home Assistant instance's local wall-clock time, which assumes StudyAtrium and H
 run in the same timezone - the same assumption GET /api/metrics/summary's server-side `now`
 makes.
 
-Multi-programme note: every study programme (the built-in one plus any custom ones, completed
-or not) gets its own per-programme stats, ALL of them every poll cycle, regardless of which
+Multi-programme note: every study programme (completed or not) gets its own per-programme stats, ALL of them every poll cycle, regardless of which
 one is active in the app - see the `programs` dict on StudyLifeData (one StudyLifeProgramData
 per programme, keyed by `program_key()`). This now means one GET /api/metrics/summary call per
-programme (0 = built-in, per that endpoint's convention, same as GET /api/courses) instead of
+programme (by its id) instead of
 one client-side recomputation pass; the ACTIVE programme's own call is reused for the
 top-level, cross-programme-shaped fields on StudyLifeData too (course hours, neglected course,
 weekly report, topics, month comparison), so it is fetched exactly once, not twice. Course
@@ -143,10 +142,14 @@ class WeeklyReport:
     sessions_count: int
 
 
+LEGACY_BUILTIN_KEY = "builtin"
+
+
 @dataclasses.dataclass
 class StudyProgram:
-    """Mirrors StudyProgramSummaryDto (GET /api/studyprograms). id is None for the
-    built-in, fixed catalog - there's exactly one such synthetic entry, always first."""
+    """Mirrors StudyProgramSummaryDto (GET /api/studyprograms). Since server 5.0.0 every
+    programme is a normal per-user programme with a real id and `isBuiltIn` is always false.
+    Only a server older than 5.0.0 still sends the shared built-in programme with id None."""
 
     id: int | None
     name: str
@@ -156,10 +159,25 @@ class StudyProgram:
 
 def program_key(program_id: int | None) -> str:
     """Stable string key for a programme, used in coordinator data, unique_ids and
-    device identifiers. The server represents the built-in programme as null (DTOs)
-    or 0 (the `program` query param); HA identifiers need a stable hashable string,
-    so both map to "builtin". Custom programmes use their DB id as a string."""
-    return "builtin" if program_id in (None, 0) else str(program_id)
+    device identifiers: the programme's DB id as a string.
+
+    LEGACY_BUILTIN_KEY is only produced for the shared built-in programme that servers
+    older than 5.0.0 still send (id null/0). Server 5.0.0 removed it; the registry
+    entries that were created under that key are moved to the programme's new id by
+    migration.async_migrate_builtin_programme."""
+    return LEGACY_BUILTIN_KEY if program_id in (None, 0) else str(program_id)
+
+
+def is_course_archived(course: dict[str, Any]) -> bool:
+    """True for a course the user archived (server 5.0.0 `archivedAt`). Archived courses
+    stay in the catalog because old sessions and goals still reference them, but they must
+    not be offered for new sessions or goals."""
+    return bool(course.get("archivedAt"))
+
+
+def offerable_courses(courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """The courses that may be offered for new actions (pickers, counts): not archived."""
+    return [c for c in courses if not is_course_archived(c)]
 
 
 @dataclasses.dataclass
@@ -251,8 +269,10 @@ class StudyLifeData:
     month_hours_delta_vs_last_year: float | None
     weekly_report: WeeklyReport
     study_programs: list[StudyProgram]
-    active_study_program: StudyProgram
-    # One entry per study programme (built-in + custom, completed or not),
+    # None while the account has no study programme at all (server 5.0.0 starts new
+    # users empty); every programme-scoped value is then zero/empty.
+    active_study_program: StudyProgram | None
+    # One entry per study programme (completed or not),
     # keyed by program_key() - feeds the one-device-per-programme entities.
     programs: dict[str, StudyLifeProgramData]
 
@@ -455,6 +475,56 @@ def _program_data_from_summary(
     )
 
 
+_NO_PROGRAM = StudyProgram(id=None, name="", is_built_in=False, is_completed=False)
+_EMPTY_ACHIEVEMENTS: dict[str, Any] = {"tiers": [], "unlocked": 0}
+
+
+def _empty_quota(target_min: float, target_max: float) -> dict[str, Any]:
+    return {
+        "hours": 0.0,
+        "targetMin": target_min,
+        "targetMax": target_max,
+        "percent": 0.0,
+        "warning": False,
+        "missingHours": target_min,
+        "plannedHours": 0.0,
+    }
+
+
+def _empty_summary(settings: dict[str, Any]) -> dict[str, Any]:
+    """A GET /api/metrics/summary-shaped document of zeros, for an account without any study
+    programme (the endpoint answers 404 then). The quota targets are the user's global goals."""
+    week_min = settings.get("weeklyGoalMinHours") or 0.0
+    week_max = settings.get("weeklyGoalMaxHours") or 0.0
+    month_min = settings.get("monthlyGoalMinHours") or 0.0
+    month_max = settings.get("monthlyGoalMaxHours") or 0.0
+    return {
+        "forecast": {"available": False},
+        "upcomingCourseGoals": [],
+        "hours": {"week": 0.0, "month": 0.0, "total": 0.0, "totalSessions": 0},
+        "ects": {"earned": 0, "total": 0},
+        "averageGrade": None,
+        "streak": {"current": 0, "longest": 0},
+        "weekQuota": _empty_quota(week_min, week_max),
+        "monthQuota": _empty_quota(month_min, month_max),
+        "weeklyReport": {
+            "weekId": "",
+            "hours": 0.0,
+            "deltaVsPreviousWeek": 0.0,
+            "topCourseName": None,
+            "sessionCount": 0,
+        },
+        "neglectedCourse": None,
+        "courseHours": [],
+        "topics": {"completed": 0, "total": 0},
+        "monthComparison": {
+            "currentMonthHours": 0.0,
+            "deltaVsPreviousMonth": 0.0,
+            "deltaVsLastYear": None,
+        },
+    }
+
+
 # --- GET /api/metrics/achievements parsing ----------------------------------------------
 
 
@@ -546,8 +616,8 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
             raw_course_goals = await self._client.async_get_course_goals()
             raw_timer_state = await self._client.async_get_timer_state()
             raw_study_programs = await self._client.async_get_study_programs()
-            # One catalog + one metrics-summary request per programme (?program=0 for the
-            # built-in one, per CoursesController's/MetricsController's shared convention).
+            # One catalog + one metrics-summary request per programme (a pre-5.0.0 server's
+            # built-in programme, id null, is requested as ?program=0 as before).
             # Sessions/goals stay single global fetches and are partitioned client-side, so
             # these are the only per-programme requests - and each programme-specific URL has
             # its own ETag cache entry in the client (courses only; the metrics endpoint isn't
@@ -567,22 +637,25 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
 
             # Resolved here (pure - no I/O, just parsing raw_study_programs/settings already
             # fetched above) rather than after the try block, so the achievements fetch right
-            # below can use the POST-FALLBACK active id: a stale activeStudyProgramId (e.g. a
-            # just-deleted custom programme) must fall back to the built-in programme the same
-            # way active_study_program itself does, not 404 against the stale id.
+            # below can use the POST-FALLBACK active id: a stale or empty activeStudyProgramId
+            # must fall back to the first programme the same way active_study_program itself
+            # does, not 404 against the stale id.
             study_programs = [_to_study_program(p) for p in raw_study_programs]
             active_program_id = settings.get("activeStudyProgramId")
             active_study_program = next(
                 (p for p in study_programs if p.id == active_program_id),
-                # Defensive fallback (e.g. stale/unknown id): the built-in entry is always
-                # first and always present, mirroring CoursesController's own fallback.
-                study_programs[0]
-                if study_programs
-                else StudyProgram(None, "StudyAtrium", True, False),
+                study_programs[0] if study_programs else None,
             )
-            raw_achievements = await self._client.async_get_metrics_achievements(
-                active_study_program.id if active_study_program.id is not None else 0
-            )
+            if active_study_program is None:
+                # No programme at all (server 5.0.0: new users start empty) - the metrics
+                # endpoints answer 404 without one, so nothing is asked of them.
+                raw_achievements = _EMPTY_ACHIEVEMENTS
+            else:
+                raw_achievements = await self._client.async_get_metrics_achievements(
+                    active_study_program.id
+                    if active_study_program.id is not None
+                    else 0
+                )
         except StudyLifeApiAuthError as err:
             # Genuine 401: both current and previous key rejected - normally only possible
             # when HA was offline longer than the 10-day grace window of a key rotation.
@@ -599,7 +672,11 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
             raise UpdateFailed(str(err)) from err
 
         achievements, achievements_unlocked = _parse_achievements(raw_achievements)
-        active_key = program_key(active_study_program.id)
+        active_key = (
+            program_key(active_study_program.id)
+            if active_study_program is not None
+            else None
+        )
         course_ids_by_key = {
             key: {c["id"] for c in courses}
             for key, courses in raw_courses_by_key.items()
@@ -608,7 +685,7 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
         # The ACTIVE programme's catalog, for the hub-device entities/calendars/services -
         # same list a parameterless GET /api/courses would resolve from the settings, just
         # reused from the per-programme fetch above instead of a redundant extra request.
-        courses = raw_courses_by_key.get(active_key, [])
+        courses = raw_courses_by_key.get(active_key, []) if active_key else []
 
         # /api/coursegoals returns EVERY goal ever set, across ALL study programmes - course
         # ids stay globally unique (see StudyProgramCatalog.CustomCourseIdOffset server-side),
@@ -616,7 +693,9 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
         # silently leak into average_grade/next_course_goal below. Filtering against the
         # active catalog here scopes every downstream consumer of `course_goals` in one
         # place; the per-programme datasets partition the same raw list per programme.
-        active_course_ids = course_ids_by_key.get(active_key, set())
+        active_course_ids = (
+            course_ids_by_key.get(active_key, set()) if active_key else set()
+        )
         course_goals = [
             g for g in raw_course_goals if g["courseId"] in active_course_ids
         ]
@@ -667,7 +746,7 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
         ]
         latest_note = notes[0] if notes else None
 
-        # Per-programme stats for EVERY programme (built-in + custom, completed or not) -
+        # Per-programme stats for EVERY programme (completed or not) -
         # one GET /api/metrics/summary?program={id} call each, already fetched above inside
         # the try block. The active programme's own entry is reused below for every
         # top-level, cross-programme-shaped StudyLifeData field, so its numbers are
@@ -679,7 +758,7 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
             key = program_key(program.id)
             programs[key] = _program_data_from_summary(
                 program=program,
-                is_active=program.id == active_study_program.id,
+                is_active=program is active_study_program,
                 courses=raw_courses_by_key.get(key, []),
                 course_goals=[
                     g
@@ -689,17 +768,20 @@ class StudyLifeCoordinator(DataUpdateCoordinator[StudyLifeData]):
                 raw_summary=raw_summary_by_key[key],
             )
 
-        active_program_data = programs.get(active_key)
-        if active_program_data is None:
-            # Should not happen in practice - the server's GET /api/studyprograms always
-            # returns at least the synthetic built-in entry (see the StudyProgram
-            # dataclass docstring) - but a malformed/empty response must degrade to a
-            # loud, comprehensible UpdateFailed instead of an unhandled KeyError crash.
-            raise UpdateFailed(
-                "StudyAtrium server returned no study programmes (GET /api/studyprograms "
-                "was empty) - cannot determine the active programme's metrics"
+        if active_key is None:
+            # Empty account: zero-valued stand-in for the top-level, cross-programme-shaped
+            # fields (never added to `programs`, so no device or entity is created for it).
+            active_summary = _empty_summary(settings)
+            active_program_data = _program_data_from_summary(
+                program=_NO_PROGRAM,
+                is_active=True,
+                courses=[],
+                course_goals=[],
+                raw_summary=active_summary,
             )
-        active_summary = raw_summary_by_key[active_key]
+        else:
+            active_program_data = programs[active_key]
+            active_summary = raw_summary_by_key[active_key]
 
         weekly_report = _parse_weekly_report(active_summary["weeklyReport"])
         neglected_course = _parse_neglected_course(active_summary["neglectedCourse"])

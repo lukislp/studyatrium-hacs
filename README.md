@@ -14,22 +14,24 @@ exposes the same metrics as the dashboard and analytics view as entities — oth
 integration doesn't change anything in the StudyAtrium app.
 
 - **30+ sensors** covering active/next session, streaks, weekly/monthly quotas, achievements, ECTS progress, grades, and more — mirroring the web dashboard and analytics view
-- **One device per study programme** — every programme (built-in or custom, active or not) gets its own set of progress sensors, all visible at once
+- **One device per study programme** — every programme (active or not) gets its own set of progress sensors, all visible at once
 - **Six services** to create/edit/delete sessions and course goals, generate an exam plan, and switch the active study programme — directly from Home Assistant automations
 - **Calendars and a course picker** for sessions and open course goals, plus a `select` entity for the active course
 - **Long-lived API key auth** (one-time setup, no rotation/expiry) and conditional-GET polling (ETags) so unchanged data costs no bandwidth
 - **Optional [studylife-display](#studylife-display-optional) support** — see and switch what's shown on any number of e-paper panels, each its own device
 
-**Multiple study programmes — one device per programme:** Every study programme (the built-in one plus every custom one you've created, completed or not) gets its **own device** in Home Assistant, `StudyAtrium — <name>`, with a full set of progress sensors — **all visible at the same time**, regardless of which programme is currently active in the app. On top of that there's a "hub" device `StudyAtrium` for everything app-global (sessions, timer, notes, calendar, course picker, cross-programme study habit). See [Entities](#entities) for details.
+**Multiple study programmes — one device per programme:** Every study programme (completed or not) gets its **own device** in Home Assistant, `StudyAtrium — <name>`, with a full set of progress sensors — **all visible at the same time**, regardless of which programme is currently active in the app. On top of that there's a "hub" device `StudyAtrium` for everything app-global (sessions, timer, notes, calendar, course picker, cross-programme study habit). See [Entities](#entities) for details.
 
 - **New study programme** (created in the web app): the corresponding device and its entities appear automatically on the next poll cycle — no restart, no re-setup needed.
 - **Deleted study programme:** its entities are **not** automatically removed from the registry — they just go `unavailable`. The orphaned device can then be deleted manually from the HA UI (Settings → Devices & Services → device → Delete). This is deliberate: no automatic cleanup of registry entries that could accidentally break history/automations.
-- The data for this comes from one catalog fetch per study programme (`GET /api/courses?program={id}`, `0` = built-in catalog); sessions (`/api/sessions/history`) and course goals (`/api/coursegoals`) are still fetched **once**, globally, and partitioned per programme on the client side — possible because course IDs are globally unique across all study programmes.
+- **Server 5.0.0 and the former built-in programme:** since StudyAtrium server 5.0.0 there is no shared built-in programme any more; accounts that used it got an ordinary programme of their own, whose course IDs are now above 100000. On the first start against such a server this integration moves the entities and the device that belonged to the former built-in programme (`..._program_builtin_...`) onto that programme's new ID, so entity IDs, names and long-term statistics are kept. The programme is identified as the one that has no entities in Home Assistant yet; if several programmes qualify, the one named `Applied Artificial Intelligence` is taken, and if that is still ambiguous nothing is moved and a warning is logged (the old entities then stay unavailable and can be deleted). Course IDs you stored in automations changed with the server migration — read them again from `GET /api/courses` or `select.studyatrium_active_course`. A new account starts without any programme; the integration then shows zero values until you create one (or start from the template) in the web app. Archived courses are not offered by the course picker and are not counted in the `courses` sensor.
+- The data for this comes from one catalog fetch per study programme (`GET /api/courses?program={id}`); sessions (`/api/sessions/history`) and course goals (`/api/coursegoals`) are still fetched **once**, globally, and partitioned per programme on the client side — possible because course IDs are globally unique across all study programmes.
 
 ## Requirements
 
 - **StudyAtrium server v1.44.0 or later.** Every metric this integration exposes (streak, week/month quota, ECTS progress, average grade, forecast, course hours, neglected course, weekly report, topics, month comparison, achievements) is computed server-side and served pre-computed by `GET /api/metrics/summary` and `GET /api/metrics/achievements` — endpoints introduced in that release. An older server doesn't have them: the integration fails the refresh loudly with a clear "update your StudyAtrium server" message (a Home Assistant repair/`UpdateFailed` notification quoting the missing endpoint) rather than crashing or silently showing stale/wrong numbers. **Deploy order matters:** update the StudyAtrium server *before* updating this integration — the server release must be live first.
-- **StudyAtrium server with CourseId validation (first release containing [studylife#86](https://github.com/lukislp/studylife/pull/86)) or later.** Since that release, the server validates every `CourseId` on session/goal writes against your course catalog (built-in + custom courses) and derives `courseName`/`courseColor` itself — an unknown `course_id` is rejected with `400 CourseId {id} does not exist.` regardless of what `course_name`/`course_color` are sent. This integration mirrors that: `create_session`/`update_session`/`set_course_goal` now require the course to resolve via the catalog *before* calling the API (see [Services](#services)).
+- **StudyAtrium server 5.0.0 or later is recommended.** Older servers keep working (including their shared built-in programme, which then still appears as a `builtin` device), but the entity migration above only applies once the server is on 5.0.0 or later, and a 5.0.0 account without any programme needs this integration version.
+- **StudyAtrium server with CourseId validation (first release containing [studylife#86](https://github.com/lukislp/studylife/pull/86)) or later.** Since that release, the server validates every `CourseId` on session/goal writes against your course catalog and derives `courseName`/`courseColor` itself — an unknown `course_id` is rejected with `400 CourseId {id} does not exist.` regardless of what `course_name`/`course_color` are sent. This integration mirrors that: `create_session`/`update_session`/`set_course_goal` now require the course to resolve via the catalog *before* calling the API (see [Services](#services)).
 
 ## Installation
 
@@ -193,7 +195,7 @@ Two kinds of devices:
 | `sensor.studyatrium_topics_progress` | Sensor | Number of checked-off course topics across all courses, attributes: `topics_total`, `percent`, `courses` (breakdown per course with at least one checked-off topic) |
 | `sensor.studyatrium_month_comparison` | Sensor | Hours studied so far in the current calendar month, attributes: `delta_vs_last_month_hours` (difference vs. the **same days** of the previous month — like-for-like: days 1..today, capped at that month's length, so a month in progress is never compared with a full one) and `delta_vs_last_year_hours` (difference vs. the same days of the same month last year — only present if the session history actually reaches back before the entire same month of the previous year, otherwise a misleading "0h" would be shown). Uses the same ~400-day history as `sensor.studyatrium_streak`/`sensor.studyatrium_week_hours` (no extra request) — this window always mathematically reaches back to the same month of the previous year |
 | `sensor.studyatrium_weekly_report` | Sensor | ISO week ID of the most recently **completed** Mon–Sun week (e.g. `2026-W28`) — flips to the just-ended week on Monday at the first poll. Attributes: `hours` (hours that week), `delta_vs_previous_week_hours` (difference vs. the week before), `top_course` (course with the most hours, empty if 0 sessions), `sessions_count`. HA counterpart to the server's Sunday 6pm weekly-recap push, which automations otherwise couldn't react to — automations trigger on the state change or on the bus event `studylife_weekly_report` (see below) |
-| `sensor.studyatrium_active_program` | Sensor | Name of the study programme the **app itself** currently treats as active (`/api/studyprograms` + `/api/settings`) — visibility in HA no longer depends on this (every study programme has its own device), only the course picker, course goal calendar, and the hub's resolved course lists follow it. Attributes: `program_id` (empty for the built-in study programme), `is_built_in`, `programs_count`, `completed_programs_count`, and `programs` with the full list of all study programmes (`id`, `name`, `is_built_in`, `is_completed`) |
+| `sensor.studyatrium_active_program` | Sensor | Name of the study programme the **app itself** currently treats as active (`/api/studyprograms` + `/api/settings`) — visibility in HA no longer depends on this (every study programme has its own device), only the course picker, course goal calendar, and the hub's resolved course lists follow it. Attributes: `program_id` (empty when the account has no study programme), `is_built_in`, `programs_count`, `completed_programs_count`, and `programs` with the full list of all study programmes (`id`, `name`, `is_built_in`, `is_completed`) |
 | `binary_sensor.studyatrium_studying_now` | Binary Sensor | On while an active session is running (time-window based, independent of the timer) |
 | `binary_sensor.studyatrium_timer_running` | Binary Sensor | On while the focus timer is actually running (not paused/stopped) |
 | `binary_sensor.studyatrium_week_quota_warning` | Binary Sensor | On while the weekly **minimum** is not yet reached (studied time only) |
@@ -219,7 +221,7 @@ Every study programme device carries the same set of entities (entity IDs are de
 | `sensor.studyatrium_<programme>_nachstes_kursziel` | Sensor | Next due course goal of this study programme (`none` if none open), attributes as before including `upcoming_goals` (max. 5) |
 | `sensor.studyatrium_<programme>_nachstes_kursziel_datum` | Sensor (Date) | Corresponding target date |
 | `sensor.studyatrium_<programme>_kurskatalog` | Sensor | Number of courses in this study programme's catalog, attributes: `courses` (full list), `total_hours`/`total_sessions` (study time logged so far for this study programme) |
-| `binary_sensor.studyatrium_<programme>_abgeschlossen` | Binary Sensor | The study programme's completion flag as **manually** set in the app (never automatic, not even at 100% ECTS; always off for the built-in study programme) |
+| `binary_sensor.studyatrium_<programme>_abgeschlossen` | Binary Sensor | The study programme's completion flag as **manually** set in the app (never automatic, not even at 100% ECTS) |
 | `binary_sensor.studyatrium_<programme>_in_der_app_aktiv` | Binary Sensor | On when this study programme is the one active in the app — counterpart to `sensor.studyatrium_active_program`, attributes `program_id`, `is_built_in` |
 
 Device lifecycle: newly created study programmes appear automatically on the next poll; deleted ones go `unavailable` and their device can be removed manually (see above).
@@ -237,9 +239,9 @@ In addition to the sensor, the coordinator fires the bus event **`studylife_week
 | `studylife.delete_session` | Deletes a session by its ID (`DELETE /api/sessions/{id}`) | `session_id` (required) |
 | `studylife.set_course_goal` | Creates or updates the target date/grade/completion note for a course (`PUT /api/coursegoals/{courseId}`) | `course_id` (required, must exist in the catalog), `course_name` (deprecated, ignored), `target_date`, `grade`, `completion_note` — as with `update_session`, fields not specified are preserved (merged against the last-polled state) |
 | `studylife.generate_exam_plan` | Automatically distributes a course's still-open topics as study sessions across free calendar slots up to the exam date (`POST /api/planner/exam-plan`) — server-side equivalent of the exam planner on the web app's Planner page, creates the sessions directly (no confirmation step) | `course_id` (required), `exam_date` (required), `session_length_minutes` (default 90), `total_hours` (default: automatically estimated from open topics) |
-| `studylife.set_active_program` | Switches the study programme active in the **app** (`PUT /api/settings`, field `activeStudyProgramId`). In HA, all study programme devices remain visible unaffected by this — only the course picker, course goal calendar, and the hub device's resolved course lists follow it | `program_id` (optional; ID of a study programme from `sensor.studyatrium_active_program`, attribute `programs`; omitted = back to the built-in study programme) |
+| `studylife.set_active_program` | Switches the study programme active in the **app** (`PUT /api/settings`, field `activeStudyProgramId`). In HA, all study programme devices remain visible unaffected by this — only the course picker, course goal calendar, and the hub device's resolved course lists follow it | `program_id` (ID of a study programme from `sensor.studyatrium_active_program`, attribute `programs`; must be a known programme; there is no built-in programme to switch back to since server 5.0.0) |
 
-**`course_name`/`course_color` are deprecated and ignored:** the course's name and color are always resolved server-side from your course catalog (built-in or custom courses), so only `course_id` needs to be given — handy in combination with `select.studyatrium_active_course` (see above), whose `course_id` attribute can be plugged in directly without having to look up or type the course name yourself. The `course_id` **must** exist in the catalog (`/api/courses`) — create the course in the app first (built-in catalog or your own custom course) if it doesn't yet; an unknown `course_id` is rejected with an error, and `course_name`/`course_color` are still accepted for backward compatibility with older automations but no longer have any effect (the fields remain in the service schema only so those automations don't fail validation).
+**`course_name`/`course_color` are deprecated and ignored:** the course's name and color are always resolved server-side from your course catalog, so only `course_id` needs to be given — handy in combination with `select.studyatrium_active_course` (see above), whose `course_id` attribute can be plugged in directly without having to look up or type the course name yourself. The `course_id` **must** exist in the catalog (`/api/courses`) — create the course in the app first if it doesn't yet; an unknown `course_id` is rejected with an error, and `course_name`/`course_color` are still accepted for backward compatibility with older automations but no longer have any effect (the fields remain in the service schema only so those automations don't fail validation).
 
 All six services immediately update the sensors/calendar afterward (no waiting for the next poll cycle). The session ID for `update_session`/`delete_session` is available as the `session_id` attribute on `sensor.studyatrium_active_session`, `sensor.studyatrium_next_session`, and in the `sessions` list of `sensor.studyatrium_today_sessions`, as well as `uid` on the respective calendar entry. If only one StudyAtrium server is configured, `device_id` can be omitted; with multiple servers, the target device must be specified (Developer Tools → Services → select target device).
 
@@ -248,7 +250,7 @@ Example automations (service calls via YAML):
 ```yaml
 action: studylife.create_session
 data:
-  course_id: 13   # must exist in your course catalog (built-in or custom); name/color are resolved server-side
+  course_id: 100123   # a course ID from your catalog (see select.studyatrium_active_course); name/color are resolved server-side
   start_time: "2026-07-15 18:00:00"
   end_time: "2026-07-15 19:30:00"
   topic: "Backpropagation"
@@ -264,14 +266,14 @@ data:
 ```yaml
 action: studylife.set_course_goal
 data:
-  course_id: 13   # must exist in your course catalog (built-in or custom); name is resolved server-side
+  course_id: 100123   # a course ID from your catalog; name is resolved server-side
   target_date: "2026-09-30"
 ```
 
 ```yaml
 action: studylife.generate_exam_plan
 data:
-  course_id: 13
+  course_id: 100123
   exam_date: "2026-09-30"
 ```
 

@@ -406,3 +406,36 @@ def test_resolve_courses_maps_ids_to_catalog_entries_with_tags() -> None:
             "tag": None,
         },
     ]
+
+
+async def test_programme_courses_sensor_does_not_count_archived_courses(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api_client
+) -> None:
+    mock_api_client.async_get_study_programs.return_value = [
+        make_raw_study_program(id=100001, name="Degree", is_built_in=False),
+    ]
+    mock_api_client.async_get_settings.return_value = {"activeStudyProgramId": 100001}
+    mock_api_client.async_get_courses.side_effect = lambda pid: [
+        make_course(id=100002, name="Algorithms"),
+        make_course(id=100003, name="Dropped", archived_at="2026-12-01T10:00:00"),
+    ]
+
+    await setup_integration(hass, mock_config_entry, mock_api_client)
+
+    sensor_id = _sensor_id(hass, mock_config_entry, "courses", program_id="100001")
+    assert sensor_id is not None
+    state = hass.states.get(sensor_id)
+    assert state.state == "1"
+    assert [c["name"] for c in state.attributes["courses"]] == ["Algorithms"]
+
+
+async def test_account_without_programmes_sets_up_with_unknown_active_program(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api_client
+) -> None:
+    mock_api_client.async_get_study_programs.return_value = []
+
+    await setup_integration(hass, mock_config_entry, mock_api_client)
+
+    sensor_id = _sensor_id(hass, mock_config_entry, "active_program")
+    assert sensor_id is not None
+    assert hass.states.get(sensor_id).state == "unknown"

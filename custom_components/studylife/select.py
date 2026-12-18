@@ -35,18 +35,19 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_DISPLAY
-from .coordinator import StudyLifeCoordinator, StudyLifeData
+from .coordinator import StudyLifeCoordinator, StudyLifeData, offerable_courses
 from .display_select import async_setup_display_select_entry
 from .entity import StudyLifeEntity
 
 
 def _active_courses(data: StudyLifeData) -> list[dict[str, Any]]:
-    """Courses the user selected in Setup and hasn't marked completed yet."""
+    """Courses the user selected in Setup, hasn't marked completed yet and has not
+    archived. Empty when the account has no programme or no selected course."""
     selected_ids = set(data.settings.get("selectedCourseIds") or [])
     completed_ids = set(data.settings.get("completedCourseIds") or [])
     return [
         c
-        for c in data.courses
+        for c in offerable_courses(data.courses)
         if c["id"] in selected_ids and c["id"] not in completed_ids
     ]
 

@@ -94,8 +94,9 @@ GENERATE_EXAM_PLAN_SCHEMA = vol.Schema(
 SET_ACTIVE_PROGRAM_SCHEMA = vol.Schema(
     {
         vol.Optional("device_id"): cv.string,
-        # Omitted = switch back to the built-in programme (ActiveStudyProgramId = null),
-        # mirroring how the "0 = built-in" id works for CoursesController's `program` param.
+        # Required in practice: since server 5.0.0 there is no built-in programme to fall
+        # back to, so an omitted id is rejected as unknown (unless a pre-5.0.0 server
+        # still lists its built-in programme, id null).
         vol.Optional("program_id"): vol.Coerce(int),
     }
 )
@@ -114,8 +115,8 @@ def _resolve_course(coordinator: StudyLifeCoordinator, course_id: int) -> dict |
     select.studylife_active_course's course_id attribute) instead of having to
     also hand-type the matching course_name/course_color.
 
-    The server now validates every CourseId against this same catalog (built-in
-    + the user's custom courses) and derives courseName/courseColor itself, so
+    The server validates every CourseId against this same catalog (the user's
+    programmes) and derives courseName/courseColor itself, so
     a course_id that doesn't resolve here is rejected by the server too - the
     old "unknown course_id + manual course_name" workaround no longer works."""
     return next((c for c in coordinator.data.courses if c["id"] == course_id), None)
@@ -201,8 +202,7 @@ async def async_register_services(hass: HomeAssistant) -> None:
     async def handle_create_session(call: ServiceCall) -> None:
         coordinator = _resolve_coordinator(hass, call)
         course_id = call.data["course_id"]
-        # The server now validates CourseId against the user's catalog (built-in +
-        # custom courses) and derives courseName/courseColor itself; course_name/
+        # The server validates CourseId against the user's catalog and derives courseName/courseColor itself; course_name/
         # course_color in call.data are deprecated/ignored (kept only so existing
         # automations that still pass them don't fail schema validation) - always
         # send the catalog-resolved values instead of a user-supplied override.
