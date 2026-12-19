@@ -35,6 +35,7 @@ from homeassistant.helpers.entity_platform import AddEntitiesCallback
 
 from .const import CONF_ENTRY_TYPE, DOMAIN, ENTRY_TYPE_DISPLAY
 from .coordinator import (
+    CourseGrade,
     StudyLifeCoordinator,
     StudyLifeData,
     StudyLifeProgramData,
@@ -478,6 +479,66 @@ class StudyLifeProgramSensorDescription(SensorEntityDescription):
 
     value_fn: Callable[[StudyLifeProgramData], Any] = lambda program: None
     attrs_fn: Callable[[StudyLifeProgramData], dict[str, Any]] = lambda program: {}
+    # True for sensors fed by the grading-scheme fields of server 5.8.0+: they are only
+    # created for a programme whose summary carries them, and are unavailable should the
+    # server stop sending them.
+    requires_grading: bool = False
+
+
+def _grade_attrs(grade: CourseGrade) -> dict[str, Any]:
+    return {
+        "effective_grade": grade.effective_grade,
+        "grade_source": grade.grade_source,
+        "is_provisional": grade.is_provisional,
+        "graded_share": grade.graded_share,
+    }
+
+
+def _course_catalog_attrs(program: StudyLifeProgramData) -> list[dict[str, Any]]:
+    """The offerable courses of the catalog; a course the server reports a grade for
+    (server 5.8.0+) additionally carries its grade attributes."""
+    courses = offerable_courses(program.courses)
+    if program.grading is None:
+        return courses
+    result: list[dict[str, Any]] = []
+    for course in courses:
+        grade = program.grading.course_grade(course["id"])
+        result.append({**course, **_grade_attrs(grade)} if grade else course)
+    return result
+
+
+def _native_average_attrs(program: StudyLifeProgramData) -> dict[str, Any]:
+    if program.grading is None:
+        return {}
+    scale = program.grading.scale
+    return {
+        "scale_kind": scale.kind,
+        "scale_min": scale.min,
+        "scale_max": scale.max,
+        "higher_is_better": scale.higher_is_better,
+        "pass_mark": scale.pass_mark,
+    }
+
+
+def _provisional_grades(program: StudyLifeProgramData) -> list[CourseGrade]:
+    if program.grading is None:
+        return []
+    return [g for g in program.grading.course_grades if g.is_provisional]
+
+
+def _provisional_courses_attrs(program: StudyLifeProgramData) -> dict[str, Any]:
+    names = {c["id"]: c["name"] for c in program.courses}
+    return {
+        "courses": [
+            {
+                "course_id": g.course_id,
+                "course_name": names.get(g.course_id),
+                "effective_grade": g.effective_grade,
+                "graded_share": g.graded_share,
+            }
+            for g in _provisional_grades(program)
+        ]
+    }
 
 
 PROGRAM_SENSOR_DESCRIPTIONS: tuple[StudyLifeProgramSensorDescription, ...] = (
@@ -611,10 +672,37 @@ PROGRAM_SENSOR_DESCRIPTIONS: tuple[StudyLifeProgramSensorDescription, ...] = (
         state_class=SensorStateClass.MEASUREMENT,
         value_fn=lambda program: len(offerable_courses(program.courses)),
         attrs_fn=lambda program: {
-            "courses": offerable_courses(program.courses),
+            "courses": _course_catalog_attrs(program),
             "total_hours": program.total_hours,
             "total_sessions": program.total_sessions,
         },
+    ),
+    StudyLifeProgramSensorDescription(
+        # The programme average in the programme's OWN scale (server 5.8.0+); the German
+        # average_grade sensor above stays as it is. The unit (% for a percentage scale)
+        # is set per entity from the scale, see StudyLifeProgramSensor.
+        key="average_grade_native",
+        translation_key="average_grade_native",
+        icon="mdi:school-outline",
+        state_class=SensorStateClass.MEASUREMENT,
+        suggested_display_precision=2,
+        requires_grading=True,
+        value_fn=lambda program: (
+            program.grading.average_grade_native if program.grading else None
+        ),
+        attrs_fn=_native_average_attrs,
+    ),
+    StudyLifeProgramSensorDescription(
+        # Courses whose grade derives from incomplete assessments: shown by the app but
+        # not counted in the average (server 5.8.0+).
+        key="provisional_courses",
+        translation_key="provisional_courses",
+        icon="mdi:progress-question",
+        native_unit_of_measurement="courses",
+        state_class=SensorStateClass.MEASUREMENT,
+        requires_grading=True,
+        value_fn=lambda program: len(_provisional_grades(program)),
+        attrs_fn=_provisional_courses_attrs,
     ),
 )
 
@@ -637,25 +725,27 @@ async def async_setup_entry(
     # listener then picks up programmes created later via the StudyAtrium web UI and
     # adds their entity sets on the fly. Programmes that disappear are NOT removed
     # here - their entities go unavailable via StudyLifeProgramEntity.available.
-    known_program_ids: set[str] = set()
+    # (programme key, sensor key) pairs already added. Per pair rather than per programme,
+    # because the grading sensors only appear once the server sends the grading fields
+    # (an old server upgraded to 5.8.0 while Home Assistant runs).
+    known_sensors: set[tuple[str, str]] = set()
 
     def _sync_program_entities() -> None:
-        new_ids = [
-            pid for pid in coordinator.data.programs if pid not in known_program_ids
-        ]
-        if not new_ids:
-            return
         entities: list[StudyLifeProgramSensor] = []
-        for pid in new_ids:
-            known_program_ids.add(pid)
-            program_name = coordinator.data.programs[pid].program.name
-            entities.extend(
-                StudyLifeProgramSensor(
-                    coordinator, entry, description, pid, program_name
+        for pid, program in coordinator.data.programs.items():
+            for description in PROGRAM_SENSOR_DESCRIPTIONS:
+                if description.requires_grading and program.grading is None:
+                    continue
+                if (pid, description.key) in known_sensors:
+                    continue
+                known_sensors.add((pid, description.key))
+                entities.append(
+                    StudyLifeProgramSensor(
+                        coordinator, entry, description, pid, program.program.name
+                    )
                 )
-                for description in PROGRAM_SENSOR_DESCRIPTIONS
-            )
-        async_add_entities(entities)
+        if entities:
+            async_add_entities(entities)
 
     _sync_program_entities()
     entry.async_on_unload(coordinator.async_add_listener(_sync_program_entities))
@@ -701,6 +791,25 @@ class StudyLifeProgramSensor(StudyLifeProgramEntity, SensorEntity):
     ) -> None:
         super().__init__(coordinator, entry, description.key, program_id, program_name)
         self.entity_description = description
+
+    @property
+    def available(self) -> bool:
+        if not super().available:
+            return False
+        if self.entity_description.requires_grading:
+            program = self.program_data
+            return program is not None and program.grading is not None
+        return True
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        # A percentage scale reads in %; the other scales have no unit.
+        if self.entity_description.key == "average_grade_native":
+            program = self.program_data
+            if program is not None and program.grading is not None:
+                return "%" if program.grading.scale.kind == "percentage" else None
+            return None
+        return self.entity_description.native_unit_of_measurement
 
     @property
     def native_value(self) -> Any:

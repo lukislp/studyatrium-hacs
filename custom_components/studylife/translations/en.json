@@ -136,6 +136,8 @@
       "next_course_goal_date": { "name": "Next course goal date" },
       "motivational_style": { "name": "Motivational style" },
       "courses": { "name": "Course catalog" },
+      "average_grade_native": { "name": "Average grade (programme scale)" },
+      "provisional_courses": { "name": "Provisional courses" },
       "timer_phase": { "name": "Timer phase" },
       "timer_phase_ends": { "name": "Timer phase end" },
       "notes_count": { "name": "Notes" },

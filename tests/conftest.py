@@ -137,6 +137,9 @@ def make_raw_metrics_summary(
     program_id: int | None = None,
     program_name: str = "StudyLife",
     program_is_built_in: bool = True,
+    grade_scale: dict[str, Any] | None = None,
+    average_grade_native: float | None = None,
+    course_grades: list[dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """Build a raw GET /api/metrics/summary response, as coordinator.py's
     _program_data_from_summary (and the top-level active-programme mapping in
@@ -150,7 +153,18 @@ def make_raw_metrics_summary(
         if delta_vs_previous_month is not None
         else resolved_current_month_hours - previous_month_hours
     )
+    # Server 5.8.0+ grading fields; omitted entirely (an older server) unless a scale is given.
+    grading: dict[str, Any] = (
+        {
+            "averageGradeNative": average_grade_native,
+            "gradeScale": grade_scale,
+            "courseGrades": course_grades if course_grades is not None else [],
+        }
+        if grade_scale is not None
+        else {}
+    )
     return {
+        **grading,
         "asOf": "2026-01-06T10:00:00",
         "program": {
             "id": program_id,
@@ -203,6 +217,33 @@ def make_raw_metrics_summary(
         "upcomingCourseGoals": upcoming_course_goals
         if upcoming_course_goals is not None
         else [],
+    }
+
+
+def make_raw_grade_scale(
+    kind: str = "german_grade",
+    *,
+    min: float = 1.0,
+    max: float = 5.0,
+    higher_is_better: bool = False,
+) -> dict[str, Any]:
+    return {"kind": kind, "min": min, "max": max, "higherIsBetter": higher_is_better}
+
+
+def make_raw_course_grade(
+    course_id: int,
+    *,
+    effective_grade: float | None = 1.7,
+    grade_source: str = "manual",
+    is_provisional: bool = False,
+    graded_share: float = 1.0,
+) -> dict[str, Any]:
+    return {
+        "courseId": course_id,
+        "effectiveGrade": effective_grade,
+        "gradeSource": grade_source,
+        "isProvisional": is_provisional,
+        "gradedShare": graded_share,
     }
 
 
