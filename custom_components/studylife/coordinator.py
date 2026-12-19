@@ -183,15 +183,12 @@ def offerable_courses(courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
 @dataclasses.dataclass(frozen=True)
 class GradeScale:
     """The programme's own grading scale (GET /api/metrics/summary `gradeScale`, server
-    5.8.0+). `kind` is one of german_grade, percentage, points, pass_fail. `pass_mark` is
-    only set when the server sends it (the summary's scale object does not carry one in
-    the published contract, so it is normally None)."""
+    5.8.0+). `kind` is one of german_grade, percentage, points, pass_fail."""
 
     kind: str
     min: float
     max: float
     higher_is_better: bool
-    pass_mark: float | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -493,7 +490,6 @@ def _parse_grading(raw_summary: dict[str, Any]) -> ProgramGrading | None:
             min=float(raw_scale["min"]),
             max=float(raw_scale["max"]),
             higher_is_better=bool(raw_scale["higherIsBetter"]),
-            pass_mark=_opt_float(raw_scale.get("passMark")),
         )
         course_grades = tuple(
             CourseGrade(

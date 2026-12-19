@@ -516,7 +516,6 @@ def _native_average_attrs(program: StudyLifeProgramData) -> dict[str, Any]:
         "scale_min": scale.min,
         "scale_max": scale.max,
         "higher_is_better": scale.higher_is_better,
-        "pass_mark": scale.pass_mark,
     }
 
 

@@ -68,7 +68,7 @@ async def test_native_average_percentage_scale(
     assert state.attributes["scale_min"] == 0
     assert state.attributes["scale_max"] == 100
     assert state.attributes["higher_is_better"] is True
-    assert state.attributes["pass_mark"] is None
+    assert "pass_mark" not in state.attributes
     # The German average sensor is untouched.
     german = hass.states.get(_id(hass, mock_config_entry, "average_grade"))
     assert german.state == "2.3"
@@ -261,7 +261,7 @@ def test_parse_grading_absent_or_malformed_is_none() -> None:
     assert _parse_grading({"gradeScale": {"kind": "points"}}) is None
 
 
-def test_parse_grading_accepts_numeric_strings_and_pass_mark() -> None:
+def test_parse_grading_accepts_numeric_strings() -> None:
     grading = _parse_grading(
         {
             "averageGradeNative": "12.5",
@@ -270,7 +270,6 @@ def test_parse_grading_accepts_numeric_strings_and_pass_mark() -> None:
                 "min": "0",
                 "max": "15",
                 "higherIsBetter": True,
-                "passMark": 5,
             },
             "courseGrades": [make_raw_course_grade(7, effective_grade=None)],
         }
@@ -278,6 +277,5 @@ def test_parse_grading_accepts_numeric_strings_and_pass_mark() -> None:
     assert grading is not None
     assert grading.average_grade_native == 12.5
     assert grading.scale.max == 15.0
-    assert grading.scale.pass_mark == 5.0
     assert grading.course_grade(7) == CourseGrade(7, None, "manual", False, 1.0)
     assert grading.course_grade(8) is None
