@@ -136,6 +136,8 @@
       "next_course_goal_date": { "name": "Nächstes Kursziel – Datum" },
       "motivational_style": { "name": "Motivationsstil" },
       "courses": { "name": "Kurskatalog" },
+      "average_grade_native": { "name": "Ø Note (Skala des Studiengangs)" },
+      "provisional_courses": { "name": "Vorläufige Kurse" },
       "timer_phase": { "name": "Timer-Phase" },
       "timer_phase_ends": { "name": "Timer-Phase – Ende" },
       "notes_count": { "name": "Notizen" },

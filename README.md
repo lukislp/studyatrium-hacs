@@ -213,6 +213,8 @@ Every study programme device carries the same set of entities (entity IDs are de
 |---|---|---|
 | `sensor.studyatrium_<programme>_ects_fortschritt` | Sensor | ECTS earned in this study programme (including elective-group quotas), attributes `ects_total`, `percent` |
 | `sensor.studyatrium_<programme>_o_note` | Sensor | ECTS-weighted average grade across the courses of this study programme that have a grade set, attribute `graded_courses` |
+| `sensor.studyatrium_<programme>_o_note_skala_des_studiengangs` | Sensor | **Needs StudyAtrium server 5.8.0 or later.** The programme average in the programme's **own grading scale** (e.g. a percentage or points scale), while the German `Ø Note` sensor above stays a German grade. Unit `%` for a percentage scale, none otherwise; unknown while no course counts. Attributes `scale_kind` (`german_grade`, `percentage`, `points`, `pass_fail`), `scale_min`, `scale_max`, `higher_is_better` |
+| `sensor.studyatrium_<programme>_vorlaufige_kurse` | Sensor | **Needs server 5.8.0 or later.** Number of courses whose grade derives from incomplete assessments: shown in the app but not counted in the average. Attribute `courses` lists them with `course_id`, `course_name`, `effective_grade` and `graded_share` (0..1) |
 | `sensor.studyatrium_<programme>_streak` | Sensor | Day streak from this study programme's sessions only |
 | `sensor.studyatrium_<programme>_langste_streak` | Sensor | Longest streak ever reached in this study programme |
 | `sensor.studyatrium_<programme>_wochenkontingent` | Sensor | Hours this week **for this study programme** as a % of the global weekly target, attributes like the hub counterpart |
@@ -220,9 +222,11 @@ Every study programme device carries the same set of entities (entity IDs are de
 | `sensor.studyatrium_<programme>_lernprognose` | Sensor (Date) | Expected completion date of this study programme — same calculation as the former hub sensor (semester baseline × study rate of the last 8 weeks, but only using this study programme's sessions/courses), attribute `recent_weekly_hours`. Empty at 100% ECTS or without a semester structure |
 | `sensor.studyatrium_<programme>_nachstes_kursziel` | Sensor | Next due course goal of this study programme (`none` if none open), attributes as before including `upcoming_goals` (max. 5) |
 | `sensor.studyatrium_<programme>_nachstes_kursziel_datum` | Sensor (Date) | Corresponding target date |
-| `sensor.studyatrium_<programme>_kurskatalog` | Sensor | Number of courses in this study programme's catalog, attributes: `courses` (full list), `total_hours`/`total_sessions` (study time logged so far for this study programme) |
+| `sensor.studyatrium_<programme>_kurskatalog` | Sensor | Number of courses in this study programme's catalog, attributes: `courses` (full list), `total_hours`/`total_sessions` (study time logged so far for this study programme). With server 5.8.0 or later, every course that has a grade additionally carries `effective_grade`, `grade_source` (`manual`, `assessments`), `is_provisional` and `graded_share` |
 | `binary_sensor.studyatrium_<programme>_abgeschlossen` | Binary Sensor | The study programme's completion flag as **manually** set in the app (never automatic, not even at 100% ECTS) |
 | `binary_sensor.studyatrium_<programme>_in_der_app_aktiv` | Binary Sensor | On when this study programme is the one active in the app — counterpart to `sensor.studyatrium_active_program`, attributes `program_id`, `is_built_in` |
+
+Against a server older than 5.8.0 the two grading sensors are simply not created and the course catalog has no grade attributes; everything else works as before. They appear on their own once the server is updated.
 
 Device lifecycle: newly created study programmes appear automatically on the next poll; deleted ones go `unavailable` and their device can be removed manually (see above).
 

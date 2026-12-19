@@ -180,6 +180,42 @@ def offerable_courses(courses: list[dict[str, Any]]) -> list[dict[str, Any]]:
     return [c for c in courses if not is_course_archived(c)]
 
 
+@dataclasses.dataclass(frozen=True)
+class GradeScale:
+    """The programme's own grading scale (GET /api/metrics/summary `gradeScale`, server
+    5.8.0+). `kind` is one of german_grade, percentage, points, pass_fail."""
+
+    kind: str
+    min: float
+    max: float
+    higher_is_better: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class CourseGrade:
+    """One entry of `courseGrades` (server 5.8.0+): a course that has a grade.
+    `grade_source` is manual, assessments or none; `graded_share` is 0..1."""
+
+    course_id: int
+    effective_grade: float | None
+    grade_source: str
+    is_provisional: bool
+    graded_share: float
+
+
+@dataclasses.dataclass(frozen=True)
+class ProgramGrading:
+    """The grading-scheme facts of one programme. Absent (None on StudyLifeProgramData) for
+    a server older than 5.8.0, which does not send them."""
+
+    scale: GradeScale
+    average_grade_native: float | None
+    course_grades: tuple[CourseGrade, ...]
+
+    def course_grade(self, course_id: int) -> CourseGrade | None:
+        return next((g for g in self.course_grades if g.course_id == course_id), None)
+
+
 @dataclasses.dataclass
 class StudyLifeProgramData:
     """Per-programme stats, computed for EVERY programme each poll cycle - the
@@ -208,6 +244,8 @@ class StudyLifeProgramData:
     upcoming_course_goals: list[NextCourseGoal]
     forecast_date: date | None
     forecast_recent_weekly_hours: float | None
+    # None when the server predates the grading scheme (5.8.0).
+    grading: ProgramGrading | None = None
 
 
 @dataclasses.dataclass
@@ -433,6 +471,44 @@ def _parse_weekly_report(raw: dict[str, Any]) -> WeeklyReport:
     )
 
 
+def _opt_float(value: Any) -> float | None:
+    """Numbers may arrive as JSON numbers or numeric strings (the OpenAPI contract allows
+    both for doubles); None stays None."""
+    return None if value is None else float(value)
+
+
+def _parse_grading(raw_summary: dict[str, Any]) -> ProgramGrading | None:
+    """Parses the additive grading fields of GET /api/metrics/summary (server 5.8.0+).
+    Returns None when the server does not send them (older server) or sends a scale this
+    version cannot read - the German `averageGrade` keeps working either way."""
+    raw_scale = raw_summary.get("gradeScale")
+    if not isinstance(raw_scale, dict):
+        return None
+    try:
+        scale = GradeScale(
+            kind=str(raw_scale["kind"]),
+            min=float(raw_scale["min"]),
+            max=float(raw_scale["max"]),
+            higher_is_better=bool(raw_scale["higherIsBetter"]),
+        )
+        course_grades = tuple(
+            CourseGrade(
+                course_id=int(g["courseId"]),
+                effective_grade=_opt_float(g.get("effectiveGrade")),
+                grade_source=str(g["gradeSource"]),
+                is_provisional=bool(g["isProvisional"]),
+                graded_share=float(g["gradedShare"]),
+            )
+            for g in raw_summary.get("courseGrades") or []
+        )
+        average = _opt_float(raw_summary.get("averageGradeNative"))
+    except (KeyError, TypeError, ValueError):
+        return None
+    return ProgramGrading(
+        scale=scale, average_grade_native=average, course_grades=course_grades
+    )
+
+
 def _program_data_from_summary(
     program: StudyProgram,
     is_active: bool,
@@ -472,6 +548,7 @@ def _program_data_from_summary(
         upcoming_course_goals=upcoming_course_goals,
         forecast_date=forecast_date,
         forecast_recent_weekly_hours=forecast_recent_weekly_hours,
+        grading=_parse_grading(raw_summary),
     )
 
 
