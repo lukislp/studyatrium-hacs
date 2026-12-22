@@ -279,3 +279,54 @@ def test_parse_grading_accepts_numeric_strings() -> None:
     assert grading.scale.max == 15.0
     assert grading.course_grade(7) == CourseGrade(7, None, "manual", False, 1.0)
     assert grading.course_grade(8) is None
+
+
+async def test_average_grade_provisional_true(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api_client
+) -> None:
+    _setup_mocks(
+        mock_api_client,
+        make_raw_metrics_summary(
+            average_grade=2.0,
+            average_grade_native=2.0,
+            grade_scale=make_raw_grade_scale(),
+            average_grade_is_provisional=True,
+        ),
+    )
+    await setup_integration(hass, mock_config_entry, mock_api_client)
+
+    german = hass.states.get(_id(hass, mock_config_entry, "average_grade"))
+    native = hass.states.get(_id(hass, mock_config_entry, "average_grade_native"))
+    assert german.attributes["average_grade_provisional"] is True
+    assert native.attributes["average_grade_provisional"] is True
+
+
+async def test_average_grade_provisional_false(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api_client
+) -> None:
+    _setup_mocks(
+        mock_api_client,
+        make_raw_metrics_summary(
+            average_grade=2.0,
+            average_grade_native=2.0,
+            grade_scale=make_raw_grade_scale(),
+            average_grade_is_provisional=False,
+        ),
+    )
+    await setup_integration(hass, mock_config_entry, mock_api_client)
+
+    german = hass.states.get(_id(hass, mock_config_entry, "average_grade"))
+    native = hass.states.get(_id(hass, mock_config_entry, "average_grade_native"))
+    assert german.attributes["average_grade_provisional"] is False
+    assert native.attributes["average_grade_provisional"] is False
+
+
+async def test_average_grade_provisional_missing_on_old_server(
+    hass: HomeAssistant, mock_config_entry: MockConfigEntry, mock_api_client
+) -> None:
+    _setup_mocks(mock_api_client, make_raw_metrics_summary(average_grade=2.0))
+    await setup_integration(hass, mock_config_entry, mock_api_client)
+
+    german = hass.states.get(_id(hass, mock_config_entry, "average_grade"))
+    assert german.state == "2.0"
+    assert german.attributes["average_grade_provisional"] is False
