@@ -140,6 +140,7 @@ def make_raw_metrics_summary(
     grade_scale: dict[str, Any] | None = None,
     average_grade_native: float | None = None,
     course_grades: list[dict[str, Any]] | None = None,
+    average_grade_is_provisional: bool | None = None,
 ) -> dict[str, Any]:
     """Build a raw GET /api/metrics/summary response, as coordinator.py's
     _program_data_from_summary (and the top-level active-programme mapping in
@@ -163,8 +164,15 @@ def make_raw_metrics_summary(
         if grade_scale is not None
         else {}
     )
+    # Omitted entirely (an older server) unless given.
+    provisional: dict[str, Any] = (
+        {"averageGradeIsProvisional": average_grade_is_provisional}
+        if average_grade_is_provisional is not None
+        else {}
+    )
     return {
         **grading,
+        **provisional,
         "asOf": "2026-01-06T10:00:00",
         "program": {
             "id": program_id,

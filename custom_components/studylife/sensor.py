@@ -508,10 +508,12 @@ def _course_catalog_attrs(program: StudyLifeProgramData) -> list[dict[str, Any]]
 
 
 def _native_average_attrs(program: StudyLifeProgramData) -> dict[str, Any]:
+    provisional = {"average_grade_provisional": program.average_grade_provisional}
     if program.grading is None:
-        return {}
+        return provisional
     scale = program.grading.scale
     return {
+        **provisional,
         "scale_kind": scale.kind,
         "scale_min": scale.min,
         "scale_max": scale.max,
@@ -564,6 +566,7 @@ PROGRAM_SENSOR_DESCRIPTIONS: tuple[StudyLifeProgramSensorDescription, ...] = (
         value_fn=lambda program: program.average_grade,
         attrs_fn=lambda program: {
             "weighted_by_ects": True,
+            "average_grade_provisional": program.average_grade_provisional,
             "graded_courses": [
                 {
                     "course_id": g["courseId"],

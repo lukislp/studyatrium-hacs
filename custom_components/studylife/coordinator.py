@@ -246,6 +246,9 @@ class StudyLifeProgramData:
     forecast_recent_weekly_hours: float | None
     # None when the server predates the grading scheme (5.8.0).
     grading: ProgramGrading | None = None
+    # True when the average is only a preview that does not count towards the final result
+    # (every graded course lies in a period weighted 0). False from an older server.
+    average_grade_provisional: bool = False
 
 
 @dataclasses.dataclass
@@ -549,6 +552,7 @@ def _program_data_from_summary(
         forecast_date=forecast_date,
         forecast_recent_weekly_hours=forecast_recent_weekly_hours,
         grading=_parse_grading(raw_summary),
+        average_grade_provisional=raw_summary.get("averageGradeIsProvisional") is True,
     )
 
 
